@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.deploy/
+.wrangler/
+.dev.vars
+test-output/
+src/worker/assets.gen.ts

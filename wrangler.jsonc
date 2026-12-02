@@ -1,0 +1,12 @@
+{
+  // Local development config (wrangler dev). Production deploys go through scripts/deploy-gen.mjs + the Cloudflare API.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gold-sun-casino",
+  "main": ".deploy/worker.js",
+  "compatibility_date": "2026-11-30",
+  "no_bundle": true,
+  "vars": { "MC_SEED_SOURCE": "fair-stream" },
+  "durable_objects": { "bindings": [ { "name": "LEDGER", "class_name": "LedgerDO" }, { "name": "TABLE", "class_name": "TableDO" } ] },
+  "migrations": [ { "tag": "v1", "new_sqlite_classes": ["LedgerDO", "TableDO"] } ],
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "gold-sun-casino",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Gold Sun Casino — play-money test build (blackjack, Hold'em vs bots, roulette) on Cloudflare Workers + Durable Objects.",
+  "scripts": {
+    "build:client": "vite build",
+    "build:worker": "node scripts/embed-assets.mjs && node scripts/build-worker.mjs",
+    "build": "npm run build:client && npm run build:worker",
+    "dev": "npm run build && wrangler dev --local",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "vectors": "node --experimental-strip-types scripts/gen-vectors.ts > vectors.json && python3 scripts/gen_vectors.py > /tmp/vectors.py.json && cmp vectors.json /tmp/vectors.py.json && echo 'vectors.json: TypeScript and Python generators agree byte for byte'",
+    "deploy:gen": "node scripts/deploy-gen.mjs",
+    "smoke": "node --experimental-strip-types scripts/smoke.ts"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "htm": "^3.1.1",
+    "preact": "^11.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.170.0"
+  }
+}
