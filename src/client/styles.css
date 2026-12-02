@@ -107,9 +107,11 @@ textarea { width: 100%; }
 .modal-bg { position: fixed; inset: 0; background: #000b; display: flex; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
 .modal { background: var(--navy2); border: 2px solid var(--gold); border-radius: 16px; padding: 20px; max-width: 460px; width: 100%; }
 @media (max-width: 760px) {
-  .rlgrid { grid-template-columns: 1fr; } .boxes { grid-template-columns: repeat(5, minmax(60px, 1fr)); overflow-x: auto; }
+  .rlgrid { grid-template-columns: 1fr; } .boxes { grid-template-columns: repeat(5, minmax(68px, 1fr)); overflow-x: auto; } .sides { flex-direction: column; width: 100%; } .spot.side { width: 100%; }
   .spot.main { width: 56px; height: 56px; } .poker { height: 520px; border-radius: 40% / 30%; } .seat { min-width: 76px; font-size: .75rem; padding: 2px 4px; }
   .top { top: 26px; } .top nav { margin-left: 0; width: 100%; } .card { width: 44px; height: 62px; } .card.sm { width: 34px; height: 48px; }
 }
 html.reduce-motion *, html.reduce-motion *::before { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+.rlgrid > *, .boxes, main > * { min-width: 0; }
+@media (max-width: 760px) { .rlgrid { grid-template-columns: minmax(0, 1fr); } .wheelwrap { max-width: min(340px, 86vw); } }
