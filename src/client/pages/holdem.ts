@@ -112,7 +112,7 @@ export function HoldemPage({ kind, onMoney }: { kind: string; onMoney: () => voi
       : html`<span class="small">${v.seats[0].status === 'folded' ? 'You folded. The hand plays out…' : 'Waiting for the other players…'}</span>`}
     </div>
     ${msg && html`<p class="notice" role="status">${msg}</p>`}
-    <p class="small">Your stack: ${fmt(st.stack)} GC · Blinds ${fmt(f.sb)}/${fmt(f.bb)} · Bots act after a 1.2–4.5 s delay that's fixed from public table information before they decide, so timing can't give away their cards.</p>
+    <p class="small">Your stack: ${fmt(v && !v.over ? v.seats[0].stack : st.stack)} GC${v && !v.over && v.seats[0].total ? ` (+${fmt(v.seats[0].total)} in the pot)` : ''} · Blinds ${fmt(f.sb)}/${fmt(f.bb)} · Bots act after a 1.2–4.5 s delay that's fixed from public table information before they decide, so timing can't give away their cards.</p>
     <${FairBar} fair=${st.fair} busy=${busy} onVerify=${() => verifyLast(kind)} onRotate=${async () => { if (v && !over) return setMsg('Finish the hand first.'); await rotate(kind); setMsg('Server seed revealed and a new one committed. "Verify last round" now re-derives every card and bot draw.'); load(); }} />
   </main>`;
 }

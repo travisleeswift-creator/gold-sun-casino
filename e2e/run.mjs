@@ -280,7 +280,7 @@ function heCheckAward(before, s) {
 }
 const HK = 'he-6max';
 try {
-  await heSit(HK, 'holdem-6max');
+  let lastEnd = await heSit(HK, 'holdem-6max');
   await shot(page, 'he-seated');
   const need = new Set(['check', 'call', 'bet-preset', 'raise-preset', 'raise-custom', 'fold', 'allin']);
   let hands = 0, botActs = new Set(), showdown = false, awardOk = 0, awardBad = [];
@@ -289,15 +289,15 @@ try {
   let stackAtStart = null;
   for (let step = 0; step < 220 && hands <= 16; step++) {
     const s = await heWaitTurn(HK);
-    if (stackAtStart == null) stackAtStart = s.stack + (s.view?.seats[0].total ?? 0);
+    if (stackAtStart == null) stackAtStart = lastEnd;   // stack when the previous hand settled (or the buy-in / top-up)
     for (const a of s.view?.actions ?? []) if (a.seat !== 0 && !['sb', 'bb'].includes(a.kind)) botActs.add(a.kind);
     if (s.view?.over) {
-      const chk = heCheckAward(stackAtStart, s); if (chk.ok) awardOk++; else awardBad.push(chk.why);
+      const chk = heCheckAward(stackAtStart, s); if (chk.ok) awardOk++; else awardBad.push(chk.why); lastEnd = s.stack;
       if ((s.result?.shown ?? []).length >= 2) { if (!showdown) { await sleep(600); await shot(page, 'he-showdown'); } showdown = true; }
       if (need.size === 0 && showdown) break;
       if (s.stack <= 0 || s.stack < 2 * s.format.bb) {
         const tu = page.getByRole('button', { name: /^Top up/ }); const w0 = await bal(page);
-        const r = await clickPost(page, tu, HK); rec('holdem-6max', 'top up after losing chips', r.status === 200 && r.data.stack > s.stack, `stack ${s.stack} → ${r.data.stack}, wallet ${w0} → ${await bal(page)}`);
+        const r = await clickPost(page, tu, HK); lastEnd = r.data.stack; rec('holdem-6max', 'top up after losing chips', r.status === 200 && r.data.stack > s.stack, `stack ${s.stack} → ${r.data.stack}, wallet ${w0} → ${await bal(page)}`);
       }
       await clickPost(page, btn(page, 'Next hand (N)'), HK); hands++; stackAtStart = null; continue;
     }
