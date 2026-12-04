@@ -1,6 +1,6 @@
 {
   "name": "gold-sun-casino",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Gold Sun Casino — play-money test build (blackjack, Hold'em vs bots, roulette) on Cloudflare Workers + Durable Objects.",

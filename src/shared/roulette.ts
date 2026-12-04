@@ -160,5 +160,12 @@ export function animFrames(sim: RouletteSimResult) {
   return { frames: sim.frames.map(f => [f.tMs, q(f.r), q(f.y), q(f.thetaBall), q(f.thetaWheel)]), events: sim.events.map(e => [e.tMs, e.kind === 'diamond' ? 1 : e.kind === 'fret' ? 2 : 3, Math.round(e.impulse * 100) / 100]) };
 }
 /** Visual duration: the integrator's settle time plus a short tail (deterministic, from the initial conditions). */
+/** Pre-1.0 spins (roulette "v1-2d", physics_constants_hash null): the pocket was rejection-sampled straight from the
+ *  stream after the logged ICs. Kept only so transcripts recorded before the integrator shipped still verify. */
+export function drawSpinLegacy(s: FairStream) {
+  const ics = { wheelW: 2100 + s.int(601), ballW: 18000 + s.int(10001), releaseA: s.int(65536), releaseH: s.int(1001), salt: s.uint32() };
+  const pocketIndex = s.int(37);
+  return { ics, pocketIndex, pocket: WHEEL_ORDER[pocketIndex] };
+}
 export const spinDurationMs = (settleStep: number) => Math.round(settleStep * 1000 / 120) + 100;
 export { PHYSICS_VERSION, PHYSICS_CONSTANTS_HASH, ROULETTE_PHYSICS_JSON };
