@@ -6,6 +6,7 @@ export interface Env {
   ADMIN_KEY_SHA256?: string;
   MC_SEED_SOURCE?: string;
   BUILD_SHA?: string;
+  TEST_HOOKS?: string;   // '1' only on the gold-sun-casino-3d preview Worker; never set in production
 }
 export const json = (o: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra } });

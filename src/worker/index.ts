@@ -3,6 +3,7 @@ import { Env, json, err, sha256hex } from './env.ts';
 import { tableInfo, TABLES } from '../shared/tables.ts';
 import { assertMcSeedSource, FAIR_API_VERSION, AGG_CAP } from '../shared/fair.config.ts';
 import { BOT_ENGINE_VERSION } from '../shared/bots/engine.ts';
+import { PHYSICS_VERSION, PHYSICS_CONSTANTS_HASH } from '../shared/roulette-physics.ts';
 import { ASSETS } from './assets.gen.ts';
 export { LedgerDO } from './ledger.ts';
 export { TableDO } from './table.ts';
@@ -13,12 +14,16 @@ const SEC = {
   'content-security-policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
 };
 const decoded = new Map<string, Uint8Array>();
-function asset(path: string): Response | null {
+function asset(path: string, acceptGzip = true): Response | null {
   const a = ASSETS[path]; if (!a) return null;
   let body = decoded.get(path);
   if (!body) { const bin = atob(a.b64); body = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) body[i] = bin.charCodeAt(i); decoded.set(path, body); }
   const cache = path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
-  return new Response(body as unknown as BodyInit, { headers: { 'content-type': a.ct, 'cache-control': cache, ...SEC } });
+  const headers: Record<string, string> = { 'content-type': a.ct, 'cache-control': cache, vary: 'accept-encoding', ...SEC };
+  if (!a.gz) return new Response(body as unknown as BodyInit, { headers });
+  if (acceptGzip) return new Response(body as unknown as BodyInit, { headers: { ...headers, 'content-encoding': 'gzip' }, encodeBody: 'manual' } as ResponseInit);
+  const plain = new Blob([body as unknown as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Response(plain, { headers });
 }
 function timingSafeEq(a: string, b: string) { if (a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
 
@@ -29,7 +34,8 @@ export default {
     const p = url.pathname;
     if (!p.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('method not allowed', { status: 405 });
-      return asset(p === '/' ? '/index.html' : p) ?? asset('/index.html')!;
+      const gz = /\bgzip\b/i.test(req.headers.get('accept-encoding') ?? '');
+      return asset(p === '/' ? '/index.html' : p, gz) ?? asset('/index.html', gz)!;
     }
     try { return await api(req, env, url); }
     catch (e) { console.error(e); return err(500, 'server error'); }
@@ -44,7 +50,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
   const M = req.method;
   if (p === '/health') return json({ ok: true, at: new Date().toISOString() });
   if (p === '/version') return json({ build: env.BUILD_SHA ?? 'dev', fair_api: FAIR_API_VERSION, bot_engine_version: BOT_ENGINE_VERSION, agg_cap: AGG_CAP,
-    physics_constants_hash: null, roulette: 'v1-2d rejection-sampled pocket (physics integrator is G3)' });
+    physics_version: PHYSICS_VERSION, physics_constants_hash: PHYSICS_CONSTANTS_HASH, roulette: 'server-side Q32.32 fixed-point integrator picks the pocket', test_hooks: env.TEST_HOOKS === '1' });
   if (p === '/help/responsible') return json({ links: [{ name: 'BeGambleAware', url: 'https://www.begambleaware.org/' }, { name: 'GamCare', url: 'https://www.gamcare.org.uk/' }] });
   if (p === '/age/verify' && M === 'POST') {
     const b = await body(req);
@@ -74,6 +80,11 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     const [, kind, op] = m;
     if (!tableInfo(kind)) return err(404, 'no such table');
     if (op === 'admin-rotate') return err(403, 'forbidden');
+    if (op === 'test-seed') {   // preview-only deterministic test hook: needs TEST_HOOKS=1 AND the admin key
+      if (env.TEST_HOOKS !== '1') return err(404, 'not found');
+      const key = req.headers.get('x-admin-key') ?? '';
+      if (!env.ADMIN_KEY_SHA256 || !key || !timingSafeEq(await sha256hex(key), env.ADMIN_KEY_SHA256)) return err(401, 'bad admin key');
+    }
     const stub = env.TABLE.get(env.TABLE.idFromName(`${kind}:${uid}`));
     return stub.fetch(new Request(`https://table/${op}`, { method: M, headers: { 'x-user': uid, 'x-kind': kind, 'content-type': 'application/json' }, body: M === 'POST' ? await req.text() : undefined }));
   }

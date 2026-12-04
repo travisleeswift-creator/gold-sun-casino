@@ -7,9 +7,12 @@ import { HoldemPage } from './pages/holdem.ts';
 import { RoulettePage } from './pages/roulette.ts';
 import { VerifyPage } from './pages/verify.ts';
 import { AdminPage } from './pages/admin.ts';
+import { HelpPage } from './pages/help.ts';
+import { bootGfx, setRail, is3d, gfxPref, setGfx, soundOn, setSound, stageInfo } from './gfx.ts';
 import './styles.css';
 
 if (localStorage.getItem('gsc.reduceMotion') === '1') document.documentElement.classList.add('reduce-motion');
+bootGfx();
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => undefined));
 
 function useHash() {
@@ -53,7 +56,7 @@ function AgeGate({ onPass }: { onPass: () => void }) {
       <button class="btn gold big" disabled=${busy}>Continue</button>
       <p class="small">We check your age and don't store your date of birth.</p>
     </form>
-    <p><a href="#/responsible">Responsible play</a></p>
+    <p><a href="#/help">How to play</a> · <a href="#/responsible">Responsible play</a></p>
   </main>`;
 }
 
@@ -86,17 +89,18 @@ function Lobby({ me, refresh }: { me: any; refresh: () => void }) {
   const group = (g: string) => tables.filter(t => t.game === g);
   const stake = async () => { await api('/me/house-stake', { method: 'POST' }); refresh(); };
   return html`<main class="lobby">
-    <section class="hero"><div class="sun" aria-hidden="true"></div><div><h1>Gold Sun Casino</h1><p>Pick a table. Every result is provably fair: the server commits to its seed before you play, and you can re-check any round in the verifier.</p></div></section>
+    ${is3d() && html`<div class="stage-window lobbywin" aria-hidden="true"></div>`}
+    <section class="hero"><div class="sun" aria-hidden="true"></div><div><h1>Gold Sun Casino</h1><p>Pick a table. Every result is provably fair: the server commits to its seed before you play, and you can re-check any round in the verifier. New here? Read <a href="#/help">How to play</a>.</p></div></section>
     ${me.house_stake_available && html`<p class="panel">Your bankroll is empty. <button class="btn" onClick=${stake}>Claim house stake (2,500 GC, once a day)</button> It's a free top-up, never a purchase.</p>`}
     <div class="wings">
-      <section class="wing"><h2>North pit · Blackjack</h2>
+      <section class="wing w-bj"><h2>North pit · Blackjack</h2>
         ${group('blackjack').map(t => html`<a class=${'tbl' + (t.enabled ? '' : ' off')} href=${t.enabled ? `#/blackjack/${t.kind}` : undefined}><span>${t.label}</span>${!t.enabled && html`<em>closed</em>`}</a>`)}
       </section>
-      <section class="wing"><h2>East room · Hold'em vs bots</h2>
+      <section class="wing w-he"><h2>East room · Hold'em vs bots</h2>
         ${group('holdem').map(t => html`<a class=${'tbl' + (t.enabled ? '' : ' off')} href=${t.enabled ? `#/holdem/${t.kind}` : undefined}><span>${t.label}</span>${!t.enabled && html`<em>closed</em>`}</a>`)}
         <p class="small">Eight bot personalities, one engine. Bots only see what you'd see at the table.</p>
       </section>
-      <section class="wing"><h2>West salon · Roulette</h2>
+      <section class="wing w-rl"><h2>West salon · Roulette</h2>
         ${group('roulette').map(t => html`<a class=${'tbl' + (t.enabled ? '' : ' off')} href=${t.enabled ? `#/roulette/${t.kind}` : undefined}><span>${t.label}</span>${!t.enabled && html`<em>closed</em>`}</a>`)}
       </section>
     </div>
@@ -108,7 +112,7 @@ function Responsible() {
     <h1>Responsible play</h1>
     <p><b>Gold Sun Casino is play money only.</b> Chips (GC) have no cash value. You can't buy them, sell them, win money with them or transfer them. Real-money gambling in the UK is licensed and regulated separately, and this app is not part of it.</p>
     <h2>Tools in this app</h2>
-    <ul><li>A session timer that's always on screen.</li><li>Reality checks at 30, 60, 90 and 120 minutes (you can make the first one 15 minutes in Settings), then every 30 minutes. Play pauses until you answer.</li><li>A free house stake if your bankroll runs out, at most once a day. Never a purchase.</li></ul>
+    <ul><li>A session timer that's always on screen.</li><li><a href="#/help">How to play</a>, in plain English, for every game.</li><li>Reality checks at 30, 60, 90 and 120 minutes (you can make the first one 15 minutes in Settings), then every 30 minutes. Play pauses until you answer.</li><li>A free house stake if your bankroll runs out, at most once a day. Never a purchase.</li></ul>
     <h2>If gambling stops being fun</h2>
     <p>These are free, confidential UK services:</p>
     <ul class="links">
@@ -123,6 +127,7 @@ function Settings({ me, refresh }: { me: any; refresh: () => void }) {
   const [cs, setCs] = useState(me.client_seed); const [msg, setMsg] = useState('');
   const [rows, setRows] = useState<any[]>([]);
   const [rm, setRm] = useState(document.documentElement.classList.contains('reduce-motion'));
+  const [snd, setSnd] = useState(soundOn());
   useEffect(() => { api('/me/ledger?limit=50').then(r => setRows(r.rows)); }, []);
   const save = async () => { try { await api('/me', { method: 'PATCH', body: { client_seed: cs } }); setMsg('Saved. Your next round uses a fresh server seed with this client seed.'); refresh(); } catch (e) { setMsg((e as ApiError).reason); } };
   const interval = async (n: number) => { await api('/me', { method: 'PATCH', body: { reality_first_min: n } }); refresh(); };
@@ -133,7 +138,10 @@ function Settings({ me, refresh }: { me: any; refresh: () => void }) {
       <div class="row"><input value=${cs} maxlength="64" onInput=${(e: any) => setCs(e.target.value)} aria-label="Client seed" /><button class="btn" onClick=${save}>Save</button></div>${msg && html`<p class="small">${msg}</p>`}</section>
     <section class="panel"><h2>Reality check</h2><p class="small">First check after:</p>
       <div class="equal"><button class=${'btn' + (me.reality_first_min === 15 ? ' on' : '')} onClick=${() => interval(15)}>15 minutes</button><button class=${'btn' + (me.reality_first_min === 30 ? ' on' : '')} onClick=${() => interval(30)}>30 minutes</button></div></section>
-    <section class="panel"><h2>Motion</h2><button class=${'btn' + (rm ? ' on' : '')} onClick=${toggleRM}>Reduced motion: ${rm ? 'on' : 'off'}</button></section>
+    <section class="panel"><h2>Motion</h2><button class=${'btn' + (rm ? ' on' : '')} onClick=${toggleRM}>Reduced motion: ${rm ? 'on' : 'off'}</button><p class="small">Reduced motion cuts the camera between rooms and shows the roulette result without the spin.</p></section>
+    <section class="panel"><h2>Graphics</h2><div class="equal"><button class=${'btn' + (gfxPref() === '3d' ? ' on' : '')} onClick=${() => setGfx('3d')}>3D hall</button><button class=${'btn' + (gfxPref() === '2d' ? ' on' : '')} onClick=${() => setGfx('2d')}>Simple 2D</button></div>
+      <p class="small">Now showing: ${is3d() ? `3D (${stageInfo.software ? 'software rendering, reduced quality' : 'GPU'})` : '2D'}. Choose 2D on older or slower phones. Every game plays the same either way.</p></section>
+    <section class="panel"><h2>Sound</h2><button class=${'btn' + (snd ? ' on' : '')} onClick=${() => { setSound(!snd); setSnd(!snd); }}>Sound: ${snd ? 'on' : 'off'}</button><p class="small">On iPhone, sound follows the silent switch and mixes with your own music.</p></section>
     <section class="panel"><h2>Your ledger (last 50)</h2>
       <table class="ledger"><thead><tr><th>Time (UK)</th><th>Type</th><th>Table</th><th>GC</th><th>Wallet after</th></tr></thead>
       <tbody>${rows.map(r => { const into = String(r.to_acct).startsWith('wallet:') || String(r.to_acct).startsWith('escrow:'); return html`<tr><td>${new Date(r.ts).toLocaleString('en-GB', { timeZone: 'Europe/London' })}</td><td>${r.type}</td><td>${r.table_id ?? ''}</td><td class=${into ? 'pos' : 'neg'}>${into ? '+' : '−'}${fmt(r.amount)}</td><td>${r.balance_after == null ? '' : fmt(r.balance_after)}</td></tr>`; })}</tbody></table></section>
@@ -145,6 +153,7 @@ function App() {
   const [me, setMe] = useState<any>(null);
   const [state, setState] = useState<'loading' | 'gate' | 'in'>('loading');
   const [reality, setReality] = useState(false);
+  const [snd, setSnd] = useState(soundOn());
   const refresh = useCallback(async () => {
     if (!store.token) { setState('gate'); return; }
     try { const m = await api('/me'); setMe(m); setState('in'); if (m.reality.due) setReality(true); }
@@ -154,6 +163,11 @@ function App() {
   useEffect(() => { onApiError(e => { if (e.reason === 'reality_check') { setReality(true); refresh(); } if (e.status === 401 && !location.hash.startsWith('#/admin')) { store.token = null; setState('gate'); } }); }, []);
   const clock = useClock(me?.session_started_at);
   const route = hash.replace(/^#\/?/, '').split('/');
+  useEffect(() => {
+    const r = route[0];
+    setRail(['help', 'responsible', 'verify', 'admin', 'settings'].includes(r) ? 'off' : state !== 'in' ? 'lobby' : r === 'blackjack' ? 'blackjack' : r === 'holdem' ? 'holdem' : r === 'roulette' ? 'roulette' : r === '' ? 'lobby' : 'off');
+  }, [hash, state]);
+  if (route[0] === 'help') return html`<${Strip} /><${HelpPage} />`;
   if (route[0] === 'responsible') return html`<${Strip} /><${Responsible} />`;
   if (route[0] === 'admin') return html`<${Strip} /><${AdminPage} />`;
   if (route[0] === 'verify' && state !== 'in') return html`<${Strip} /><${VerifyPage} />`;
@@ -176,7 +190,8 @@ function App() {
       <a class="brand" href="#/"><span class="dot" aria-hidden="true"></span>Gold Sun</a>
       <span class="bal" aria-label="Wallet balance">${fmt(me.balance)} GC</span>
       <span class="timer" aria-label="Session time" title="Session time">⏱ ${clock}</span>
-      <nav><a href="#/">Lobby</a><a href="#/verify">Verifier</a><a href="#/responsible">Responsible play</a><a href="#/settings">Settings</a></nav>
+      <nav><a href="#/">Lobby</a><a href="#/help">How to play</a><a href="#/verify">Verifier</a><a href="#/responsible">Responsible play</a><a href="#/settings">Settings</a></nav>
+      <button class="btn sm ghost sound" aria-pressed=${snd} onClick=${() => { setSound(!snd); setSnd(!snd); }} title="Sound on or off">${snd ? '🔊' : '🔇'}<span class="sr">Sound ${snd ? 'on' : 'off'}</span></button>
     </header>
     ${page}
     ${reality && me && html`<${RealityModal} me=${me} onDone=${doneReality} />`}

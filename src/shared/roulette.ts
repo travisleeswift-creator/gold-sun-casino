@@ -1,5 +1,6 @@
 // roulette.ts — European / French single-zero rules, bets, limits and settlement (brief §8). Pure, no I/O.
 import { FairStream } from './fair.ts';
+import { drawRouletteICs, simulateRoulette, PHYSICS_VERSION, PHYSICS_CONSTANTS_HASH, ROULETTE_PHYSICS_JSON, type RouletteSimResult } from './roulette-physics.ts';
 
 export const WHEEL_ORDER = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
 export const REDS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
@@ -143,14 +144,28 @@ export function settle(bets: RBet[], pocket: number, rule: EvenRule): SpinSettle
 }
 
 /**
- * v1 2D result. Draw order on the spin's nonce: Tomás's initial-condition record (wheelW, ballW, releaseA,
- * releaseH, salt — used only to animate the 2D wheel), then pocketIndex = int(37) by rejection sampling,
- * pocket = WHEEL_ORDER[pocketIndex]. Anika's fixed-point physics integrator replaces the last step at G3.
+ * Spin result (roulette-fp/1.0.0). Draw order on the spin's nonce: the initial conditions (wheelW, ballW, releaseA,
+ * releaseH, salt, wheelPhase), each integer rejection-sampled from the HMAC stream. Anika's Q32.32 fixed-point
+ * integrator then runs at 120 Hz with a 900-step cap and a deterministic force-settle rule; the pocket is wherever
+ * the ball settles. Pure integer maths, so the browser verifier and the Python vector generator reproduce it exactly.
  */
 export function drawSpin(s: FairStream) {
+  const ics = drawRouletteICs(s);
+  const sim = simulateRoulette(ics);
+  return { ics, pocketIndex: sim.pocketIndex, pocket: sim.pocket, settleStep: sim.settleStep, finalHash: sim.finalHash, sim, cursor: s.cursor, word: s.word };
+}
+/** Compact trajectory for the client: [tMs, r, y, thetaBall, thetaWheel] at 30 Hz, 5 decimals. Rendering only. */
+export function animFrames(sim: RouletteSimResult) {
+  const q = (x: number) => Math.round(x * 1e5) / 1e5;
+  return { frames: sim.frames.map(f => [f.tMs, q(f.r), q(f.y), q(f.thetaBall), q(f.thetaWheel)]), events: sim.events.map(e => [e.tMs, e.kind === 'diamond' ? 1 : e.kind === 'fret' ? 2 : 3, Math.round(e.impulse * 100) / 100]) };
+}
+/** Visual duration: the integrator's settle time plus a short tail (deterministic, from the initial conditions). */
+/** Pre-1.0 spins (roulette "v1-2d", physics_constants_hash null): the pocket was rejection-sampled straight from the
+ *  stream after the logged ICs. Kept only so transcripts recorded before the integrator shipped still verify. */
+export function drawSpinLegacy(s: FairStream) {
   const ics = { wheelW: 2100 + s.int(601), ballW: 18000 + s.int(10001), releaseA: s.int(65536), releaseH: s.int(1001), salt: s.uint32() };
   const pocketIndex = s.int(37);
-  return { ics, pocketIndex, pocket: WHEEL_ORDER[pocketIndex], cursor: s.cursor, word: s.word };
+  return { ics, pocketIndex, pocket: WHEEL_ORDER[pocketIndex] };
 }
-/** Visual duration 4.5–7.5 s, a function of the initial conditions (not a separate random). */
-export const spinDurationMs = (ics: { ballW: number }) => 4500 + Math.floor((ics.ballW - 18000) * 3000 / 10000);
+export const spinDurationMs = (settleStep: number) => Math.round(settleStep * 1000 / 120) + 100;
+export { PHYSICS_VERSION, PHYSICS_CONSTANTS_HASH, ROULETTE_PHYSICS_JSON };

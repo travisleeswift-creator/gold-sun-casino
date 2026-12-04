@@ -2,7 +2,7 @@
 import { FairStream, unhex, commitment } from './fair.ts';
 import { botCursor, TRANSCRIPT_SCHEMA } from './fair.config.ts';
 import { canonicalDeck } from './cards.ts';
-import { drawSpin } from './roulette.ts';
+import { drawSpinLegacy, drawSpin, PHYSICS_VERSION, PHYSICS_CONSTANTS_HASH } from './roulette.ts';
 import { sampleQ16 } from './bots/engine.ts';
 
 export interface Check { name: string; ok: boolean; detail: string }
@@ -42,10 +42,17 @@ export function verifyTranscript(t: any): VerifyResult {
       }
       add(`bot draws: delay/action words, 4-word mcSeed and Q16 sample re-derived (${(t.bot_draws ?? []).length} decisions)`, badBot === 0, badBot ? `${badBot} mismatched` : '');
     }
+  } else if (t.game === 'roulette' && t.physics_constants_hash == null && (t.physics == null || String(t.physics).startsWith('v1-2d'))) {
+    // recorded before v1.0 (2D build): ICs logged, pocket rejection-sampled int(37)
+    const r = drawSpinLegacy(s());
+    add('initial conditions re-derived (pre-1.0 spin)', JSON.stringify(r.ics) === JSON.stringify(t.ics), JSON.stringify(r.ics));
+    add('pocket re-derived (pre-1.0: rejection-sampled int(37) → wheel order)', r.pocketIndex === t.pocket_index && r.pocket === t.pocket, `pocket ${r.pocket}`);
   } else if (t.game === 'roulette') {
     const r = drawSpin(s());
-    add('initial conditions re-derived', JSON.stringify(r.ics) === JSON.stringify(t.ics), JSON.stringify(r.ics));
-    add('pocket re-derived (rejection-sampled int(37) → wheel order)', r.pocketIndex === t.pocket_index && r.pocket === t.pocket, `pocket ${r.pocket}`);
+    add('initial conditions re-derived (rejection-sampled from the HMAC stream)', JSON.stringify(r.ics) === JSON.stringify(t.ics), JSON.stringify(r.ics));
+    add(`physics constants hash (${PHYSICS_VERSION})`, t.physics === PHYSICS_VERSION && t.physics_constants_hash === PHYSICS_CONSTANTS_HASH, String(t.physics_constants_hash).slice(0, 16) + '…');
+    add('fixed-point integrator re-run: same settle step and final state hash', r.settleStep === t.settle_step && r.finalHash === t.final_state_hash, `settled at step ${r.settleStep}, hash ${r.finalHash.slice(0, 16)}…`);
+    add('pocket re-derived (where the simulated ball settles)', r.pocketIndex === t.pocket_index && r.pocket === t.pocket, `pocket ${r.pocket}`);
   } else add('game', false, `unknown game ${t.game}`);
   return { status: checks.every(c => c.ok) ? 'match' : 'mismatch', checks };
 }

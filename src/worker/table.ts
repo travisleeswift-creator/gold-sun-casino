@@ -13,7 +13,7 @@ import { decide, botDelayMs, sampleQ16, PROFILES, BOT_ENGINE_VERSION, ActionProb
 import { buildBotCtx } from './botCtx.ts';
 import type { Entry } from './ledger-core.ts';
 
-interface Seed { server_seed: string; commitment: string; client_seed: string; next_nonce: number; uses: number; created_at: string }
+interface Seed { server_seed: string; commitment: string; client_seed: string; next_nonce: number; uses: number; created_at: string; test?: boolean }
 interface Revealed { commitment: string; server_seed: string; client_seed: string; nonces: [number, number]; revealed_at: string }
 interface BotDraw { seat: number; decisionIdx: number; cursor0: number; cursor1: number; delayU32: number; actionU32: number; mcSeed: number[];
   dist: ActionProb[]; sampledIndex: number; sampled: { kind: string; amount: number }; applied: { kind: string; amount: number }; fallback: boolean;
@@ -68,6 +68,7 @@ export class TableDO extends DurableObject<Env> {
       else if (op === 'rotate') out = await this.userRotate(info);
       else if (op === 'transcript') out = { transcript: TableDO.publicTranscript(this.st.transcripts[0]) };
       else if (op === 'seeds') out = { current: this.fairHeader(), revealed: this.st.revealed };
+      else if (op === 'test-seed') out = await this.testSeed(body);
       else if (info.game === 'blackjack') out = await this.blackjack(info, op, body);
       else if (info.game === 'roulette') out = await this.roulette(info, op, body);
       else out = await this.holdem(info, op, body);
@@ -164,7 +165,7 @@ export class TableDO extends DurableObject<Env> {
       if (r.returned > 0) await this.money([this.payout(r.returned, handId)], `bj${st.roundId}-pay`);
       const sh = st.shoe!;
       this.pushTranscript({ schema: TRANSCRIPT_SCHEMA, game: 'blackjack', table: st.kind, hand_id: handId, variant: info.variant, decks: rules.decks,
-        commitment: sh.commitment, server_seed: null, client_seed: sh.client_seed, nonce: sh.nonce,
+        commitment: sh.commitment, server_seed: null, client_seed: sh.client_seed, nonce: sh.nonce, test_seed: st.seed?.commitment === sh.commitment && !!st.seed?.test,
         burn: { pos: 0, card: sh.order[0] }, cut: rules.cut, dealt: st.roundDealt, dealer: r.dealer,
         boxes: r.boxes.map(b => ({ seat: b.seat, hands: b.hands.map(h => ({ cards: h.cards, bet: h.bet, outcome: h.outcome, ret: h.ret })), insurance: b.insurance, pp: b.pp, ppResult: b.ppResult, t213: b.t213, t213Result: b.t213Result })),
         staked: r.staked, returned: r.returned, settled_at: new Date().toISOString() });
@@ -227,6 +228,25 @@ export class TableDO extends DurableObject<Env> {
     st.round = null; st.shoe = null; await this.rotate().catch(() => undefined);
   }
 
+  /**
+   * PREVIEW-ONLY test hook (TEST_HOOKS=1 and the admin key, both checked by the Worker and again here).
+   * Installs a chosen server seed as the next committed seed so the UI tests can reach split / insurance / zero spots.
+   * The seed is still committed (SHA-256) and revealed like any other, and transcripts carry test_seed: true,
+   * so the verifier checks these rounds exactly as normal ones. Production never sets TEST_HOOKS.
+   */
+  private async testSeed(body: any) {
+    if (this.env.TEST_HOOKS !== '1') throw new TableError(403, 'test hooks are disabled on this deployment');
+    const st = this.st!; const sd = String(body.server_seed ?? '');
+    if (!/^[0-9a-f]{64}$/.test(sd)) throw new TableError(400, 'server_seed must be 64 hex chars');
+    if (st.round && st.round.phase !== 'settled') throw new TableError(409, 'finish the blackjack round first');
+    if (st.hand && !st.hand.s.over) throw new TableError(409, 'finish the hand first');
+    const c = await this.preRound();
+    if (st.seed && st.seed.uses > 0) await this.rotate();
+    st.seed = { server_seed: sd, commitment: commitment(unhex(sd)), client_seed: c.clientSeed, next_nonce: 0, uses: 0, created_at: new Date().toISOString(), test: true };
+    if (st.shoe) st.shoe = null;
+    return { ok: true, fair: this.fairHeader() };
+  }
+
   // ---------------- roulette ----------------
   private async roulette(info: Extract<TableInfo, { game: 'roulette' }>, op: string, body: any) {
     const st = this.st!;
@@ -260,9 +280,10 @@ export class TableDO extends DurableObject<Env> {
       st.history!.unshift(r.pocket); st.history = st.history!.slice(0, 100);
       const t = { schema: TRANSCRIPT_SCHEMA, game: 'roulette', table: st.kind, hand_id: handId, wheel: info.wheel, rule: st.rule,
         commitment: seed.commitment, server_seed: null, client_seed: seed.client_seed, nonce, ics: r.ics, pocket_index: r.pocketIndex, pocket: r.pocket,
-        physics: 'v1-2d: rejection-sampled pocket; fixed-point physics integrator is G3', bets: all, staked: stake, returned: res.returned, at: new Date().toISOString() };
+        physics: RL.PHYSICS_VERSION, physics_constants_hash: RL.PHYSICS_CONSTANTS_HASH, settle_step: r.settleStep, final_state_hash: r.finalHash,
+        test_seed: seed.test ?? false, bets: all, staked: stake, returned: res.returned, at: new Date().toISOString() };
       this.pushTranscript(t);
-      st.lastSpin = { pocket: r.pocket, colour: RL.colourOf(r.pocket), ics: r.ics, durationMs: RL.spinDurationMs(r.ics), lines: res.lines, staked: stake, returned: res.returned, spinNo, hand_id: handId };
+      st.lastSpin = { pocket: r.pocket, colour: RL.colourOf(r.pocket), ics: r.ics, settleStep: r.settleStep, durationMs: RL.spinDurationMs(r.settleStep), anim: RL.animFrames(r.sim), lines: res.lines, staked: stake, returned: res.returned, spinNo, hand_id: handId };
       return view();
     }
     throw new TableError(404, 'unknown roulette op');

@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const NAME = process.env.WORKER_NAME ?? 'gold-sun-casino';
+if (process.env.TEST_HOOKS === '1' && NAME === 'gold-sun-casino') throw new Error('refusing to enable TEST_HOOKS on the production Worker');
 const keyFile = process.env.ADMIN_KEY_FILE;
 if (!keyFile) throw new Error('ADMIN_KEY_FILE is required');
 const keyHash = crypto.createHash('sha256').update(fs.readFileSync(keyFile, 'utf8').trim()).digest('hex');
@@ -19,6 +20,8 @@ const metadata = {
     { type: 'durable_object_namespace', name: 'TABLE', class_name: 'TableDO' },
     { type: 'plain_text', name: 'MC_SEED_SOURCE', text: 'fair-stream' },
     { type: 'plain_text', name: 'BUILD_SHA', text: sha },
+    // TEST_HOOKS=1 only for the gold-sun-casino-3d preview: enables the admin-keyed test-seed hook. Production never gets it.
+    ...(process.env.TEST_HOOKS === '1' ? [{ type: 'plain_text', name: 'TEST_HOOKS', text: '1' }] : []),
   ],
   keep_bindings: ['secret_text'],
   migrations: process.env.SKIP_MIGRATION ? undefined : { new_tag: 'v1', new_sqlite_classes: ['LedgerDO', 'TableDO'] },

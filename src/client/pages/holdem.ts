@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, ApiError, fmt } from '../api.ts';
 import { Cards, FairBar, useKeys } from '../ui.ts';
 import { verifyLast, rotate } from './common.ts';
+import { setStage, is3d, sfx } from '../gfx.ts';
 
 const KIND_TXT: Record<string, string> = { fold: 'folds', check: 'checks', call: 'calls', bet: 'bets', raise: 'raises to', allin: 'all-in', sb: 'small blind', bb: 'big blind' };
 const STREETS = ['Preflop', 'Flop', 'Turn', 'River'];
@@ -12,7 +13,7 @@ export function HoldemPage({ kind, onMoney }: { kind: string; onMoney: () => voi
   const [buy, setBuy] = useState(0), [amt, setAmt] = useState(0);
   const timer = useRef<number | null>(null);
   const load = () => api(`/tables/${kind}/state`).then(r => { setSt(r); return r; }).catch(e => setMsg(e.reason));
-  useEffect(() => { load(); return () => { if (timer.current) clearTimeout(timer.current); }; }, [kind]);
+  useEffect(() => { setBuy(0); load(); return () => { if (timer.current) clearTimeout(timer.current); }; }, [kind]);
   // poll while bots are thinking (server applies their action at the time fixed before they decided)
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -21,10 +22,22 @@ export function HoldemPage({ kind, onMoney }: { kind: string; onMoney: () => voi
       timer.current = setTimeout(() => load(), wait) as unknown as number;
     } else if (st?.view?.over) onMoney();
   }, [st]);
-  useEffect(() => { if (st?.format && !buy) setBuy(100 * st.format.bb); if (st?.legal) setAmt(st.legal.minRaiseTo); }, [st?.format, st?.legal?.minRaiseTo]);
+  useEffect(() => { if (st?.format && (!buy || buy < st.format.minBuyBB * st.format.bb || buy > st.format.maxBuyBB * st.format.bb)) setBuy(Math.min(100, st.format.maxBuyBB) * st.format.bb); if (st?.legal) setAmt(st.legal.minRaiseTo); }, [st?.format?.bb, st?.format?.minBuyBB, kind, st?.legal?.minRaiseTo]);
+  // 3D table: board, your cards, backs for live bots, faces only for hands the server has revealed
+  useEffect(() => {
+    if (!st?.format) return;
+    const v2 = st.view; const n2 = st.format.seats;
+    const shown2 = new Map<number, string[]>((st.result?.shown ?? []).map((x: any) => [x.seat, x.hole]));
+    const cards = Array.from({ length: n2 }, (_, i) => {
+      const s2 = v2?.seats[i]; if (!s2 || s2.status === 'folded' || s2.status === 'out' || s2.status === 'sitout') return null;
+      if (i === 0 && st.myHole) return st.myHole as string[];
+      return shown2.get(i) ?? (s2.status === 'active' || s2.status === 'allin' ? ['??', '??'] : null);
+    });
+    setStage({ pk: { seats: n2, board: v2?.board ?? [], cards, pot: v2?.pot ?? 0, button: v2?.button ?? -1, toAct: v2 && !v2.over ? (st.pending?.seat ?? v2.toAct) : -1, folded: Array.from({ length: n2 }, (_, i) => v2?.seats[i]?.status === 'folded') } });
+  }, [st]);
   const call = async (op: string, body?: unknown) => {
     setBusy(true); setMsg('');
-    try { const r = await api(`/tables/${kind}/${op}`, { method: 'POST', body: body ?? {} }); setSt(r); if (op === 'sit' || op === 'leave' || op === 'rebuy') onMoney(); return r; }
+    try { const r = await api(`/tables/${kind}/${op}`, { method: 'POST', body: body ?? {} }); setSt(r); if (op === 'sit' || op === 'leave' || op === 'rebuy') onMoney(); op === 'act' ? sfx.chip() : sfx.card(); return r; }
     catch (e) { setMsg((e as ApiError).reason === 'reality_check' ? 'Play is paused for a reality check.' : (e as ApiError).reason); }
     finally { setBusy(false); }
   };
@@ -44,6 +57,7 @@ export function HoldemPage({ kind, onMoney }: { kind: string; onMoney: () => voi
   const f = st.format;
   if (!st.seated) return html`<main class="table he">
     <div class="tablehead"><a class="btn ghost" href="#/">← Lobby</a><h1>Hold'em</h1><span class="small">${st.table.label}</span></div>
+    ${is3d() && html`<div class="stage-window" aria-hidden="true"></div>`}
     <section class="panel"><h2>Take a seat</h2>
       <p>Opponents: ${st.bots.map((b: any) => html`<span class="persona"><b>${b.name}</b> “${b.nick}” · ${b.style}</span>`)}</p>
       <label>Buy-in (${f.minBuyBB}–${f.maxBuyBB} bb): <input type="number" min=${f.minBuyBB * f.bb} max=${f.maxBuyBB * f.bb} step=${f.bb} value=${buy} onInput=${(e: any) => setBuy(Number(e.target.value))} /> GC</label>
@@ -60,6 +74,7 @@ export function HoldemPage({ kind, onMoney }: { kind: string; onMoney: () => voi
   const log = (v?.actions ?? []).slice(-6);
   return html`<main class="table he">
     <div class="tablehead"><a class="btn ghost" href="#/">← Lobby</a><h1>Hold'em</h1><span class="small">${st.table.label} · hand #${st.handNo}</span></div>
+    ${is3d() && html`<div class="stage-window" aria-hidden="true"></div>`}
     <section class="felt poker">
       <div class="center">
         ${v ? html`<div class="street">${STREETS[v.street]}${v.agg >= v.aggCap && !over ? ' · raise cap reached' : ''}</div><${Cards} cards=${v.board} /><div class="pot">Pot ${fmt(v.pot)}</div>` : html`<div class="street">Ready when you are</div>`}
@@ -97,7 +112,7 @@ export function HoldemPage({ kind, onMoney }: { kind: string; onMoney: () => voi
       : html`<span class="small">${v.seats[0].status === 'folded' ? 'You folded. The hand plays out…' : 'Waiting for the other players…'}</span>`}
     </div>
     ${msg && html`<p class="notice" role="status">${msg}</p>`}
-    <p class="small">Your stack: ${fmt(st.stack)} GC · Blinds ${fmt(f.sb)}/${fmt(f.bb)} · Bots act after a 1.2–4.5 s delay that's fixed from public table information before they decide, so timing can't give away their cards.</p>
+    <p class="small">Your stack: ${fmt(v && !v.over ? v.seats[0].stack : st.stack)} GC${v && !v.over && v.seats[0].total ? ` (+${fmt(v.seats[0].total)} in the pot)` : ''} · Blinds ${fmt(f.sb)}/${fmt(f.bb)} · Bots act after a 1.2–4.5 s delay that's fixed from public table information before they decide, so timing can't give away their cards.</p>
     <${FairBar} fair=${st.fair} busy=${busy} onVerify=${() => verifyLast(kind)} onRotate=${async () => { if (v && !over) return setMsg('Finish the hand first.'); await rotate(kind); setMsg('Server seed revealed and a new one committed. "Verify last round" now re-derives every card and bot draw.'); load(); }} />
   </main>`;
 }
