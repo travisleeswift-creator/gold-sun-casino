@@ -17,13 +17,16 @@
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
+    "@types/three": "^0.187.0",
     "htm": "^3.1.1",
-    "preact": "^11.2.0"
+    "preact": "^11.2.0",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",
     "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",
+    "playwright-core": "^1.65.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2",

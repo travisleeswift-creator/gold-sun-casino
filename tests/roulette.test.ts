@@ -34,12 +34,17 @@ describe('roulette rules', () => {
     expect(RL.announced('neighbours', 1, 0).map(b => b.numbers[0])).toEqual([3, 26, 0, 32, 15]);
     for (const c of ['voisins', 'tiers', 'orphelins', 'jeu_zero']) for (const b of RL.announced(c, 1)) expect(() => RL.normaliseBet(b)).not.toThrow();
   });
-  it('spin draw is deterministic, uniform-ish and 4.5–7.5 s', () => {
+  it('spin draw (fixed-point integrator) is deterministic, uniform-ish and settles inside the 900-step cap', () => {
     const a = RL.drawSpin(new FairStream(new Uint8Array(32).fill(3), 'r', 9)), b = RL.drawSpin(new FairStream(new Uint8Array(32).fill(3), 'r', 9));
     expect(a).toEqual(b);
     const c = new Array(37).fill(0);
     for (let n = 0; n < 37000; n++) c[RL.drawSpin(new FairStream(new Uint8Array(32).fill(5), 'u', n)).pocket]++;
     const chi = c.reduce((s, x) => s + (x - 1000) ** 2 / 1000, 0); expect(chi).toBeLessThan(70);
-    expect(RL.spinDurationMs({ ballW: 18000 })).toBe(4500); expect(RL.spinDurationMs({ ballW: 28000 })).toBe(7500);
+    expect(a.settleStep).toBeLessThanOrEqual(900); expect(a.pocket).toBe(RL.WHEEL_ORDER[a.pocketIndex]);
+    expect(RL.spinDurationMs(563)).toBe(4792);
+    const f = RL.animFrames(a.sim).frames; expect(f.length).toBeGreaterThan(100);
+    // the client animation ends with the ball in the official pocket: relative angle of the last frame falls in pocketIndex
+    const last = f[f.length - 1]; const rel = ((last[3] - last[4]) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+    expect(Math.floor(rel * 37 / (2 * Math.PI))).toBe(a.pocketIndex);
   });
 });

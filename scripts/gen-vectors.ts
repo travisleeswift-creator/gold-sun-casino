@@ -1,6 +1,7 @@
 // gen-vectors.ts — reference TypeScript generator for vectors.json (Tomás's freeze procedure §4/§5).
 // Run: node --experimental-strip-types scripts/gen-vectors.ts > vectors.json
 import { FairStream, commitment, hex } from '../src/shared/fair.ts';
+import { drawRouletteICs, simulateRoulette, PHYSICS_VERSION, PHYSICS_CONSTANTS_HASH } from '../src/shared/roulette-physics.ts';
 import { botCursor, BOT_BASE, BOT_BLOCKS_PER_DECISION, BOT_MAX_DECISIONS, BOT_MAX_SEATS } from '../src/shared/fair.config.ts';
 
 const enc = new TextEncoder();
@@ -31,8 +32,10 @@ const triples = TRIPLES.map(([id, sd, cs, nonce]) => {
   const shuffle312 = sh.shuffle(Array.from({ length: 312 }, (_, i) => i));
   const u32At: Record<string, number[]> = {}, blockAt: Record<string, string> = {};
   for (const c of RA) { u32At[String(c)] = Array.from({ length: 8 }, (_, w) => s0.u32At(c, w)); blockAt[String(c)] = hex(s0.blockAt(c)); }
+  const rs = new FairStream(sd, cs, nonce); const ics = drawRouletteICs(rs); const sim = simulateRoulette(ics);
+  const roulette = { ics, cursor: rs.cursor, word: rs.word, pocket_index: sim.pocketIndex, pocket: sim.pocket, settle_step: sim.settleStep, final_hash: sim.finalHash };
   return {
-    id, server_seed: hex(sd), client_seed: cs, nonce, commitment: commitment(sd),
+    id, roulette, server_seed: hex(sd), client_seed: cs, nonce, commitment: commitment(sd),
     blocks: Array.from({ length: 8 }, (_, c) => hex(s0.blockAt(c))),
     ints, shuffle312, shuffle312_cursor: sh.cursor, shuffle312_word: sh.word, u32At, blockAt,
   };
@@ -40,7 +43,7 @@ const triples = TRIPLES.map(([id, sd, cs, nonce]) => {
 
 const k0_table = Array.from({ length: BOT_MAX_SEATS }, (_, seat) => Array.from({ length: 4 }, (_, d) => botCursor(seat, d, 0)));
 const out = {
-  schema: 'fair-vectors/1', api: 'fair/1.1',
+  schema: 'fair-vectors/1', api: 'fair/1.1', roulette_physics: { version: PHYSICS_VERSION, constants_hash: PHYSICS_CONSTANTS_HASH },
   bot_cursors: { base: BOT_BASE, blocks_per_decision: BOT_BLOCKS_PER_DECISION, max_decisions: BOT_MAX_DECISIONS, max_seats: BOT_MAX_SEATS,
     count: BOT_MAX_SEATS * BOT_MAX_DECISIONS * BOT_BLOCKS_PER_DECISION, max: botCursor(8, 63, 3), k0_table },
   triples,

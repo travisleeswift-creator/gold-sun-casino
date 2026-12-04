@@ -5,3 +5,4 @@ dist/
 .dev.vars
 test-output/
 src/worker/assets.gen.ts
+__pycache__/

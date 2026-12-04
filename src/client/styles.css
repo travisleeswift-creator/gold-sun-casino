@@ -115,3 +115,46 @@ html.reduce-motion *, html.reduce-motion *::before { animation: none !important;
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 .rlgrid > *, .boxes, main > * { min-width: 0; }
 @media (max-width: 760px) { .rlgrid { grid-template-columns: minmax(0, 1fr); } .wheelwrap { max-width: min(340px, 86vw); } }
+
+/* ---------- 3D hall + HUD (look adapted from the Gemini prototype: navy glass, gold, wing accents) ---------- */
+#stage { position: fixed; inset: 0; z-index: 0; }
+#stage canvas { display: block; width: 100% !important; height: 100% !important; touch-action: pan-y; }
+#app { position: relative; z-index: 1; }
+html.gfx-2d #stage, html.stage-off #stage { display: none; }
+html.gfx-3d:not(.stage-off), html.gfx-3d:not(.stage-off) body { background: transparent; }
+html.gfx-3d:not(.stage-off) #app { pointer-events: none; }
+html.gfx-3d:not(.stage-off) #app > * { pointer-events: auto; }
+html.gfx-3d:not(.stage-off) main.table, html.gfx-3d:not(.stage-off) main.lobby, html.gfx-3d:not(.stage-off) main.gate { pointer-events: none; }
+html.gfx-3d:not(.stage-off) main.table > *, html.gfx-3d:not(.stage-off) main.lobby > *, html.gfx-3d:not(.stage-off) main.gate > * { pointer-events: auto; }
+.stage-window { height: clamp(220px, 44vh, 470px); pointer-events: none !important; }
+.stage-window.lobbywin { height: clamp(160px, 30vh, 320px); }
+html.gfx-3d .top { background: #0b1220cc; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+html.gfx-3d:not(.stage-off) .panel, html.gfx-3d:not(.stage-off) .wing, html.gfx-3d:not(.stage-off) .hero, html.gfx-3d:not(.stage-off) .fairbar,
+html.gfx-3d:not(.stage-off) .gate form, html.gfx-3d:not(.stage-off) .result, html.gfx-3d:not(.stage-off) .notice {
+  background: #0b1220d9; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+html.gfx-3d:not(.stage-off) .felt { background-color: #0b1220b0; }
+html.gfx-3d:not(.stage-off) .bjfelt { background: radial-gradient(ellipse at 50% 0%, #137049cc, #0e5a3ad0); }
+html.gfx-3d:not(.stage-off) .poker { background: radial-gradient(ellipse at 50% 40%, #8a2a3acc, #6b1d2ad9); }
+html.gfx-3d:not(.stage-off) .tablehead, html.gfx-3d:not(.stage-off) .felt-note, html.gfx-3d:not(.stage-off) .table > p.small, html.gfx-3d:not(.stage-off) .log, html.gfx-3d:not(.stage-off) .actions {
+  background: #0b1220c4; border-radius: 12px; padding: 6px 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+html.gfx-3d:not(.stage-off) .gate { padding-top: 18vh; }
+html.gfx-3d:not(.stage-off) .gate form { border: 1px solid #f2a33a55; border-radius: 16px; padding: 16px; }
+.wing { border-top: 3px solid var(--gold); } .wing.w-bj { border-top-color: var(--cyan); } .wing.w-he { border-top-color: var(--magenta); } .wing.w-rl { border-top-color: var(--violet); }
+.wheel-status { text-align: center; font-weight: 700; color: var(--gold); background: #0b1220d9; border-radius: 10px; padding: 8px; margin: 0 0 8px; }
+.sound { min-width: 44px; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* chips: dashed-edge casino tokens (palette from the prototype's ChipToken) */
+.chip { border: 4px dashed #f4efe4; box-shadow: inset 0 0 0 3px #0003, 0 2px 6px #0008; }
+.chip.c1 { background: #ECE7DC; color: #111827; border-color: #8C96AA; } .chip.c5 { background: #BA2D25; } .chip.c10 { background: #2b5f8a; }
+.chip.c25 { background: #156B47; border-color: #F2A33A; } .chip.c50 { background: #3b2a7a; } .chip.c100 { background: #192235; border-color: #3DE0FF; }
+.chip.c500 { background: #6F3FD9; } .chip.c1000 { background: #C77A1C; color: #0B1220; border-color: #0B1220; } .chip.c5000 { background: #8E2046; border-color: #F2A33A; } .chip.c25000 { background: #102838; border-color: #FF3DBE; }
+.chip.sel { transform: scale(1.1); border-color: var(--cyan); box-shadow: 0 0 0 3px var(--cyan), 0 0 14px #3de0ff88; }
+/* racetrack */
+.racetrack-svg { width: 100%; height: auto; margin: 8px 0 0; user-select: none; }
+.rt-rim { fill: #0e5a3a; stroke: #4a3320; stroke-width: 6; }
+.rt-sector rect { fill: #0b1220aa; stroke: #f2a33a88; } .rt-sector text { fill: var(--paper); font: 700 15px system-ui, sans-serif; } .rt-sector { cursor: pointer; }
+.rt-sector:hover rect, .rt-sector:focus rect { stroke: var(--cyan); stroke-width: 3; }
+.rt-num { cursor: pointer; } .rt-num circle { stroke: #f2a33a; stroke-width: 1.2; } .rt-num text { fill: #fff; font: 700 12px system-ui, sans-serif; pointer-events: none; }
+.rt-num.red circle { fill: #8e1f33; } .rt-num.black circle { fill: #111a2e; } .rt-num.green circle { fill: #0E5A3A; }
+.rt-num:hover circle, .rt-num:focus circle { stroke: var(--cyan); stroke-width: 3; }
+.help li { margin: 6px 0; }
+@media (max-width: 760px) { .stage-window { height: 36vh; } .stage-window.lobbywin { height: 24vh; } }
