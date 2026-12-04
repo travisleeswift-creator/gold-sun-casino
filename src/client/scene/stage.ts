@@ -15,14 +15,14 @@ const CAMERA_RAILS: Record<Exclude<CameraRail, 'off'>, { pos: [number, number, n
   lobby: { pos: [0, 3.6, 8.8], look: [0, 1.7, -2.5] },
   blackjack: { pos: [0, 3.1, -7.0], look: [0, 0.75, -11.1] },
   holdem: { pos: [8.4, 3.3, 0], look: [12.8, 0.75, 0] },
-  roulette: { pos: [-9.1, 2.6, 0], look: [-12.6, 0.96, 0] },
-  roulette_dolly: { pos: [-11.35, 1.88, 0.55], look: [-12.6, 0.96, -0.78] },
+  roulette: { pos: [-8.7, 3.3, 0.35], look: [-12.6, 0.9, 0.35] },
+  roulette_dolly: { pos: [-10.45, 2.8, 0.94], look: [-12.6, 0.92, 0.94] },   // wheel centre is at world (-12.6, 0.92, 0.94)
 };
 const PORTRAIT_RAILS: Partial<typeof CAMERA_RAILS> = {   // phones: pull back so the whole table fits a tall, narrow frame
   blackjack: { pos: [0, 4.6, -5.4], look: [0, 0.75, -11.0] },
   holdem: { pos: [7.4, 4.6, 0], look: [12.8, 0.75, 0] },
-  roulette: { pos: [-9.4, 2.9, -0.2], look: [-12.6, 0.96, -0.3] },
-  roulette_dolly: { pos: [-11.6, 2.25, 0.2], look: [-12.6, 0.96, -0.95] },
+  roulette: { pos: [-8.2, 4.2, 0.6], look: [-12.6, 0.9, 0.6] },
+  roulette_dolly: { pos: [-10.0, 3.55, 0.94], look: [-12.6, 0.92, 0.94] },
   lobby: { pos: [0, 4.2, 12.5], look: [0, 1.8, -2.5] },
 };
 
@@ -450,7 +450,8 @@ export function startStage(container: HTMLElement) {
     lookYaw += (targetYaw - lookYaw) * 0.16; lookPitch += (targetPitch - lookPitch) * 0.16;
     const fl = currentLook.clone(); fl.x += lookYaw * 1.4; fl.y += lookPitch * 0.8; camera.lookAt(fl);
     // Tables: shift the projection so the table sits in the upper "stage window" above the HUD, not mid-screen.
-    const wantOff = S.rail === 'lobby' ? 0.1 : 0.08;
+    const portrait = window.innerWidth < window.innerHeight;
+    const wantOff = S.rail === 'lobby' ? 0.1 : S.rail === 'roulette_dolly' ? (portrait ? 0 : 0.13) : 0.08;   // dolly: lift the wheel above the betting HUD
     viewOff += (wantOff - viewOff) * (rm ? 1 : 0.12);
     const W = window.innerWidth, H = window.innerHeight;
     camera.setViewOffset(W, H, 0, Math.round(viewOff * H), W, H);
